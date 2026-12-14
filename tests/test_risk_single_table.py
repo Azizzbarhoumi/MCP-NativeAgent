@@ -74,9 +74,9 @@ COMMANDS = {   # every command must be valid in that state (none may be refused 
               "git revert HEAD", "git cherry-pick feature", "git reset --soft HEAD~1",
               "git commit --amend -m 'better'", "git push origin main", "git push -u origin main",
               "git reset --hard HEAD", "git push --force-with-lease origin main", "git clean -fd",
-              "git branch -D feature"],
+              "git branch -D feature", "git reset HEAD~1", "git branch -f feature HEAD"],
     "pushed": ["git pull --rebase origin main", "git rebase feature", "git commit --amend -m 'x'",
-               "git reset --soft HEAD~1", "git push origin main", "git switch feature"],
+               "git reset --soft HEAD~1", "git reset HEAD~1", "git push origin main", "git switch feature"],
     "behind": ["git pull --rebase origin main", "git pull origin main", "git push origin main",
                "git rebase origin/main", "git commit --amend -m 'x'"],
     "detached_work": ["git switch main", "git checkout main", "git switch -c save", "git branch save"],
@@ -172,3 +172,15 @@ def test_bare_pull_and_rebase_use_the_upstream_even_with_another_name(root):
         assert text_tier(repo, cmd) == tool_tier(repo, cmd) == "careful", cmd
     git(repo, "switch", "-q", "-c", "lonely", "--no-track")
     assert [a.kind for a in to_ops({"command": "git rebase", "why": ""}, repo)] == ["unsupported"]
+
+
+def test_branch_force_is_destructive_only_when_it_strands_commits(root):
+    repo = make(root, "local")
+    assert tool_tier(repo, "git branch -f feature HEAD") == "careful"        # feature is behind: nothing lost
+    git(repo, "switch", "-q", "feature")
+    commit(repo, "f.txt", "only on feature\n")
+    git(repo, "switch", "-q", "main")
+    for cmd in ["git branch -f feature main", "git branch -f feature"]:
+        assert text_tier(repo, cmd) == tool_tier(repo, cmd) == "destructive", cmd
+    refused = ex.prepare(str(repo), "branch_force", {"name": "main", "start": "HEAD~1"})
+    assert refused["tier"] == "blocked" and "branch you are on" in refused["explain"]

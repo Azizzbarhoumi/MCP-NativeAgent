@@ -119,6 +119,14 @@ def _oneline(repo: Path, *range_args: str) -> list[str]:
     return [l for l in _git(repo, "log", "--oneline", "--no-decorate", "-n50", *range_args, ok=(0, 128)).splitlines() if l]
 
 
+def _branch_force(repo: Path, p: dict) -> list[str]:
+    name = _ref(repo, p["name"])
+    if name == _current_branch(repo):
+        raise GitToolError(f"{name} is the branch you are on: switch to another branch first, "
+                           "or use reset to move it")
+    return ["branch", "-f", "--end-of-options", name, _rev(repo, p.get("start") or "HEAD")]
+
+
 # ------------------------------------------------------------ operations
 
 class Op:
@@ -182,6 +190,20 @@ OPS: dict[str, Op] = {
     "reset_soft": Op("Move the branch back; the undone changes stay staged.",
                      lambda r, p: ["reset", "--soft", _rev(r, p["rev"])],
                      undo=lambda r, p, b: f"git reset --soft {b['head'][:12]}"),
+    "reset_mixed": Op("Move the branch back; the undone changes stay in your files, unstaged.",
+                      lambda r, p: ["reset", "--mixed", _rev(r, p["rev"])],
+                      lose=lambda r, p: [f"no longer on this branch (changes kept in your files): {l}"
+                                         for l in _oneline(r, f"{_rev(r, p['rev'])}..HEAD")],
+                      backup="head",
+                      undo=lambda r, p, b: f"git reset --soft {b['head'][:12]}  (the commits come back)"),
+    "branch_force": Op("Move another branch's name to a commit (git branch -f). Not the branch you are on.",
+                       lambda r, p: _branch_force(r, p),
+                       lose=lambda r, p: [f"left on no branch: {l}" for l in _oneline(
+                           r, _ref(r, p["name"]), "--not", _rev(r, p.get("start") or "HEAD"),
+                           *[x for x in _git(r, "for-each-ref", "--format=%(refname)", "refs/heads", "refs/tags",
+                                              "refs/remotes").split() if x != f"refs/heads/{p['name']}"])],
+                       backup="branch",
+                       undo=lambda r, p, b: f"git branch -f {p['name']} <old tip, kept in the backup ref>"),
     "amend": Op("Replace the last commit with the staged changes (and a new message).",
                 lambda r, p: ["commit", "--amend", "--no-verify", "-m", _message(p["message"])],
                 lose=lambda r, p: ["the current last commit is already on the remote; replacing it needs a force-push"]

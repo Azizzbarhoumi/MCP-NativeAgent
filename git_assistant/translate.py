@@ -164,8 +164,10 @@ def _one(cmd: str, repo, manual_files, why: str) -> list[Action]:
             return [A("delete_branch", name=pos[0])]
         if "-d" in flags or "--delete" in flags:
             return [Action("unsupported", text=cmd, note="safe delete (-d) is not offered; -D is the dangerous op")]
-        if "-f" in flags or "--force" in flags or "-m" in flags or "-M" in flags:
-            return [Action("unsupported", text=cmd, note="moving or renaming a branch has no tool operation")]
+        if "-m" in flags or "-M" in flags:
+            return [Action("unsupported", text=cmd, note="renaming a branch has no tool operation")]
+        if "-f" in flags or "--force" in flags:
+            return [A("branch_force", name=pos[0], start=pos[1] if len(pos) > 1 else "HEAD")] if pos else []
         return [A("create_branch", name=pos[0], **({"start": pos[1]} if len(pos) > 1 else {}))]
 
     if sub == "add":
@@ -240,7 +242,9 @@ def _one(cmd: str, repo, manual_files, why: str) -> list[Action]:
         if "--" in rest or (pos and any((repo / p).exists() for p in pos[1:] or pos)):
             paths = [p for p in pos if p != "--" and p != "HEAD"]
             return [A("restore_staged", paths=paths)] if paths else []
-        return [Action("unsupported", text=cmd, note="a mixed/keep reset has no tool operation")]
+        if "--keep" in flags or "--merge" in flags:
+            return [Action("unsupported", text=cmd, note="a keep/merge reset has no tool operation")]
+        return [A("reset_mixed", rev=rev)]
 
     if sub == "fetch":
         return [A("fetch", remote=pos[0] if pos else _upstream_remote(repo))]

@@ -59,6 +59,7 @@ RULES: list[tuple[str, str]] = [
     (r"^git remote$", "read"),
     (r"^git branch\b.*(\s-a\b|\s-v\b|\s-vv\b|--list|\s-r\b|--all|--show-current)", "read"),
     (r"^git branch$", "read"),
+    (r"^git branch\b.*\s(-f|--force)\b", "branch_force"),
     (r"^git branch\b", "create_branch"),
 ]
 
@@ -144,6 +145,15 @@ def _reset_rev(cmd: str) -> str:
     return words[0] if words else "HEAD"
 
 
+def _branch_force_args(cmd: str) -> dict:
+    """`git branch -f NAME [START]` -> {"name": NAME, "start": START or HEAD}."""
+    try:
+        words = [w for w in shlex.split(cmd)[2:] if not w.startswith("-")]
+    except ValueError:
+        return {}
+    return {"name": words[0], "start": words[1] if len(words) > 1 else "HEAD"} if words else {}
+
+
 def in_context(command: str, state: dict | None) -> dict:
     """classify() plus what the repo state changes, with the same rules the tool applies
     (tiers.decide). A command that is harmless in general can lose work in a specific repo,
@@ -158,10 +168,11 @@ def in_context(command: str, state: dict | None) -> dict:
     key, cmd = r["key"], normalize(command)
     facts = {"detached": state.get("detached"), "in_progress": state.get("in_progress")}
     root = state.get("root")
-    if root and key in ("switch", "rebase", "amend", "reset_soft", "reset_mixed"):
+    if root and key in ("switch", "rebase", "amend", "reset_soft", "reset_mixed", "branch_force"):
         from pathlib import Path
         params = {"onto": _rebase_onto(cmd, state)} if key == "rebase" else \
-                 {"rev": _reset_rev(cmd)} if key.startswith("reset") else {}
+                 {"rev": _reset_rev(cmd)} if key.startswith("reset") else \
+                 _branch_force_args(cmd) if key == "branch_force" else {}
         real = T.repo_facts(Path(root), key, params)
         facts.update({k: v for k, v in real.items() if k not in ("detached", "in_progress")})
     elif key == "switch":

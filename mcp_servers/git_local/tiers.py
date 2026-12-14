@@ -59,7 +59,8 @@ TABLE: dict[str, tuple[str, str]] = {
     "revert": ("careful", "adds a commit that undoes an old one; history is kept"),
     "cherry_pick": ("careful", "copies a commit onto this branch"),
     "reset_soft": ("careful", "moves the branch back; the changes stay staged"),
-    "reset_mixed": ("careful", "moves the branch back; the changes stay in your files"),   # no op
+    "reset_mixed": ("careful", "moves the branch back; the changes stay in your files"),
+    "branch_force": ("careful", "moves another branch's name to a commit; nothing is deleted"),
     "amend": ("careful", "replaces the last commit; don't amend pushed commits"),
     "push": ("careful", "publishes your commits to the remote"),
     "rm": ("careful", "deletes the file from disk and from the next commit"),             # no op
@@ -111,6 +112,8 @@ def decide(key: str, facts: dict | None = None) -> tuple[str, str]:
                                 "behind when you switch; create a branch first")
     if key in ("rebase", "amend", "reset_soft", "reset_mixed") and f.get("rewrites_pushed"):
         raise_to("destructive", PUSHED)
+    if key == "branch_force" and f.get("drops_commits"):
+        raise_to("destructive", "commits that are only on that branch would be left on no branch")
     if f.get("in_progress") and key in ("switch", "pull", "rebase", "merge"):
         raise_to("careful", f"a {f['in_progress']} is in progress; finish or abort it first")
     return tier, reason
@@ -146,6 +149,13 @@ def repo_facts(repo: Path, key: str, params: dict | None = None) -> dict:
         rev = params.get("rev", "HEAD~1")
         ok = isinstance(rev, str) and re.fullmatch(r"(?!-)[\w./~^@{}-]{1,80}", rev)
         facts["rewrites_pushed"] = _on_remote(repo, [f"{rev}..HEAD"] if ok else ["-1", "HEAD"])
+    if key == "branch_force":
+        name, start = params.get("name"), params.get("start") or "HEAD"
+        if all(isinstance(x, str) and re.fullmatch(r"(?!-)[\w./~^@{}-]{1,100}", x) for x in (name, start)):
+            others = [r for r in _git(repo, "for-each-ref", "--format=%(refname)", "refs/heads", "refs/tags",
+                                      "refs/remotes").split() if r != f"refs/heads/{name}"]
+            facts["drops_commits"] = bool(_git(repo, "rev-list", f"refs/heads/{name}", "--not", start,
+                                               *others).split())
     if key == "rebase" and params.get("onto") and re.fullmatch(r"(?!-)[\w./-]{1,100}", params["onto"]):
         facts["rewrites_pushed"] = _on_remote(repo, [f"{params['onto']}..HEAD"])
     return facts

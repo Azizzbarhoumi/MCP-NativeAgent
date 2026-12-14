@@ -43,6 +43,9 @@ def ops(repo, command, why=""):
     ("git stash && git switch feature && git stash pop",
      [("op", "stash", {}), ("op", "switch", {"branch": "feature"}), ("op", "stash_pop", {})]),
     ("echo .env >> .gitignore", [("op", "gitignore_add", {"pattern": ".env"})]),
+    ("git branch -f feature main", [("op", "branch_force", {"name": "feature", "start": "main"})]),
+    ("git reset HEAD~1", [("op", "reset_mixed", {"rev": "HEAD~1"})]),
+    ("git reset --mixed HEAD~1", [("op", "reset_mixed", {"rev": "HEAD~1"})]),
     ("git config --global credential.helper manager", [("op", "config", {"args": "--global credential.helper manager"})]),
     ("git remote set-url origin git@github.com:a/b.git", [("op", "remote_set_url", {"args": "origin git@github.com:a/b.git"})]),
 ])
@@ -55,7 +58,7 @@ def test_commands_become_ops(repo, command, expected):
     ("git remote -v", "read"), ("git diff --staged", "read"),
     ("ssh -T git@github.com", "outside"), ("gh auth login", "outside"), ("rm -rf node_modules", "outside"),
     ("git checkout -- app.py", "unsupported"), ("git restore app.py", "unsupported"),
-    ("git branch -f feature main", "unsupported"), ("git reset HEAD~1", "unsupported"),
+    ("git branch -m old new", "unsupported"), ("git reset --keep HEAD~1", "unsupported"),
     ("git -c core.sshCommand=evil push", "unsupported"), ("git rm app.py", "unsupported"),
 ])
 def test_other_kinds(repo, command, kind):
