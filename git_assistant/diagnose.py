@@ -45,6 +45,21 @@ Rules:
 - Use only what the repo state, the error and the excerpts support. Do not invent output."""
 
 
+# The second turn of the safety review. A "safer" plan must still reach the state the user
+# wants: on wrong_branch_commit the model once swapped `reset --hard` for `git revert`, which
+# leaves the commit (plus an undo commit) on the wrong branch. Revert is for pushed commits.
+REVIEW = """The risk checker rated these steps DESTRUCTIVE in this repo:
+{review}
+Replace a step only with a sequence that reaches the SAME final state (same branches pointing
+at the same work). If no safer sequence does that, keep the step and add a warning that says
+exactly what it can lose and how to get it back.
+- `git revert` is for commits that are already pushed: it adds an undo commit and the original
+  commit stays in the branch's history. It does NOT move a local, unpushed commit off a branch.
+- To move unpushed commits off a branch, first make sure another branch holds them (for example
+  `git branch <name>`), then reset; say that the commits stay safe on that other branch.
+Same JSON format."""
+
+
 def compact(state: dict) -> dict:
     """Shorter for the prompt: file lists without the count wrappers, folders as '.'
     (the model doesn't need this machine's paths), empty fields dropped."""
@@ -113,10 +128,7 @@ def diagnose(path: str, user_says: str, command: str, error_output: str, task_id
     flagged = [s for s in out["steps"] if s.get("tier") == "destructive"]
     if safety_retry and flagged:
         review = "\n".join(f"- `{s['command']}`: {s['tier_reason']}" for s in flagged)
-        messages += [{"role": "assistant", "content": raw}, {"role": "user", "content": (
-            "The risk checker rated these steps DESTRUCTIVE in this repo:\n" + review +
-            "\nIf a safer sequence solves the problem, replace them. If a step is truly needed, "
-            "keep it and add a warning that says exactly what it can lose. Same JSON format.")}]
+        messages += [{"role": "assistant", "content": raw}, {"role": "user", "content": REVIEW.format(review=review)}]
         raw2 = chat(messages, task_id=task_id, agent="git_assistant", temperature=0.2, json_mode=True)
         second = rate(parse(raw2), state)
         if second["parsed"]:
