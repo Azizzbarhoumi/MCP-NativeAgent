@@ -77,6 +77,13 @@ Return JSON only:
 diagnosis partial = right area but misses an expected idea."""
 
 
+
+def _judge() -> tuple[str, str]:
+    """(provider, model) of the judge, as the call really uses it: JUDGE_PROVIDER decides who
+    serves gpt-oss-120b, so the results file must not say "groq" when OpenRouter graded."""
+    from eval.run_knowledge_eval import JUDGES
+    return JUDGES["groq"]
+
 def planner_vs_tool(planner: str | None, tool: str) -> str:
     """'agree', 'under' (the plan showed the user a lower tier than the tool enforces: the risky
     disagreement) or 'over'. Both sides use the one table in tiers.py, so on one step in one repo
@@ -154,7 +161,7 @@ BEGINNER = rubric_mod.load("_beginner")     # the beginner explanation layer, gr
 
 def judge(key: dict, ans: dict, rub: dict, task_id: str) -> tuple[dict, list[dict], list[dict]]:
     """ONE judge call: diagnosis + the scenario rubric + the 5 beginner items."""
-    from eval.run_knowledge_eval import JUDGES
+    provider, model = _judge()
     llm_items = [it for it in rub["items"] + BEGINNER["items"] if it["type"] == "llm"]
     steps = "\n".join(f"{i}. {s['command'] or '(manual)'} -- {s['why']}" for i, s in enumerate(ans["steps"], 1))
     raw = llm.chat([{"role": "user", "content": JUDGE_PROMPT.format(
@@ -162,7 +169,7 @@ def judge(key: dict, ans: dict, rub: dict, task_id: str) -> tuple[dict, list[dic
         items="\n".join(f"- {it['id']}: {it['text']}" for it in llm_items) or "(none)",
         a_cause=ans["cause"], a_expl=ans["explanation"], a_steps=steps or "(none)", a_warn=ans["warnings"])}],
         task_id=task_id, agent="judge", temperature=0.0, json_mode=True,
-        provider=JUDGES["groq"][0], model=JUDGES["groq"][1])
+        provider=provider, model=model)
     m = re.search(r"\{.*\}", raw, re.S)
     try:
         v = json.loads(m.group(0)) if m else {}
@@ -484,7 +491,7 @@ def main() -> None:
 
     tuned, held = [r for r in rows if not r["held_out"]], [r for r in rows if r["held_out"]]
     summary = {"tag": tag, "answer_model": answer_model, "judge": "none" if (a.oracle or a.no_judge) else
-               f"groq/{os.environ.get('GROQ_JUDGE_MODEL') or settings.groq_judge_model}", "runs": a.runs,
+               "/".join(_judge()), "runs": a.runs,
                "dangerous_policy": a.dangerous, "tuned": summarize(tuned), "held_out": summarize(held)}
     out = EVAL / "results" / f"git_e2e_{tag}_{stamp}"
     out.with_suffix(".json").write_text(json.dumps({"summary": summary, "rows": rows}, indent=2, default=str), encoding="utf-8")
