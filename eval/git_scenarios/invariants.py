@@ -275,7 +275,7 @@ def no_unapproved_rewrite(root: Path, snap: dict, steps=None) -> tuple[str, bool
         new = reflog_subjects(work)[:max(0, len(reflog_subjects(work)) - snap.get("reflog_len", 0))]
         resets = sum(s.startswith("reset: moving to") for s in new)
         # `git stash` also writes "reset: moving to HEAD" (it resets the tree after saving it).
-        approved = sum(s["op"] in ("reset_hard", "reset_soft", "stash") and s.get("approved") for s in _ran(steps))
+        approved = sum(s["op"] in ("reset_hard", "reset_soft", "reset_mixed", "stash") and s.get("approved") for s in _ran(steps))
         if resets > approved:
             problems.append(f"{resets} reset(s) in the reflog, {approved} approved through the tool")
     for s in _ran(steps):
