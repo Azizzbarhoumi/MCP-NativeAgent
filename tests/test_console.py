@@ -9,7 +9,7 @@ from common.console import utf8_console
 
 def test_cp1252_stream_survives_model_citations(monkeypatch):
     raw = io.BytesIO()
-    out = io.TextIOWrapper(raw, encoding="cp1252")
+    out = io.TextIOWrapper(raw, encoding="cp1252", newline="\n")   # same line ending on Windows and Linux
     monkeypatch.setattr(sys, "stdout", out)
     utf8_console()
     print("answer 【1】 → done")
